@@ -1,24 +1,30 @@
-# WHYA PLAY — starter multiplayer
+# WHYA PLAY
 
-## Jalankan lokal
-1. Install Node.js.
-2. `npm install`
-3. Salin `.env.example` menjadi `.env` dan isi URL serta anon key Supabase.
+## Fitur yang tersedia pada versi ini
+- Dark iOS-inspired interface and responsive layout.
+- 28 game catalogue cards.
+- Tapping a game opens a room setup dialog (2/3/4 players where supported).
+- Creates a Supabase room, then shows a share-link dialog with Copy and Enter Lobby actions.
+- Guest join through `/room/CODE`; host waits in lobby and can start only after at least one other player joins.
+- Supabase Realtime refreshes player list, room state and chat.
+- Tic Tac Toe has alternating X/O turns for two guests.
+- Chess-themed animated knight on the Catur catalogue card and subtle floating knight brand artwork.
+
+## Setup
+1. Run `supabase-schema.sql` in the Supabase SQL Editor.
+2. `.env` is configured for the Supabase project provided in the chat. Keep the anon key in frontend environment only; never add a service-role key.
+3. `npm install`
 4. `npm run dev`
 
-## Supabase
-1. Buat project Supabase.
-2. Buka SQL Editor, jalankan isi `supabase-schema.sql`.
-3. Ambil Project URL dan anon/public key dari Project Settings → API.
-4. Isi `.env`.
+## Deploy to Vercel
+- Import the repository into Vercel.
+- Framework preset: Vite.
+- Build command: `npm run build`.
+- Output directory: `dist`.
+- The project includes `vercel.json` for SPA route rewrites.
+- If deploying via GitHub, add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in Vercel Environment Variables (values are in the local `.env` file).
 
-## Deploy Vercel
-1. Upload repository ke GitHub.
-2. Import repository di Vercel.
-3. Framework: Vite; Build command `npm run build`; Output directory `dist`.
-4. Tambahkan `VITE_SUPABASE_URL` dan `VITE_SUPABASE_ANON_KEY` pada Environment Variables.
-5. Deploy.
+## Important implementation status
+The catalogue contains 28 games, but only Tic Tac Toe currently has a playable game module. The other 27 entries can create and join rooms and use chat/lobby, but their game rules and synchronized gameplay still need implementation. The chess piece motion on the catalogue is a visual animation, not a playable chess engine.
 
-## Status implementasi
-Starter ini sudah menyediakan katalog 28 game, guest identity lokal, pembuatan/join room, link undangan, realtime room/player updates, chat realtime, serta prototipe Tic Tac Toe. Modul gameplay khusus untuk 27 game lainnya belum diimplementasikan. Tic Tac Toe saat ini memakai kontrol host untuk menguji sinkronisasi state, bukan sistem giliran dua perangkat lengkap.
-Security: SQL policies permisif untuk prototipe guest. Jangan gunakan untuk room publik skala besar tanpa validasi server, rate limit, pembatasan host, pembersihan room, dan kebijakan keamanan lebih ketat.
+Guest mode uses permissive anon RLS policies in the supplied SQL. This is suitable only for a prototype. Before public launch, add server-side room capacity enforcement, host authorization, rate limits, room expiry/cleanup, and stricter RLS or Edge Functions. The frontend checks room capacity, but simultaneous joins can still race without server-side enforcement.
