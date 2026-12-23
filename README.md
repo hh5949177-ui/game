@@ -28,3 +28,21 @@
 The catalogue contains 28 games, but only Tic Tac Toe currently has a playable game module. The other 27 entries can create and join rooms and use chat/lobby, but their game rules and synchronized gameplay still need implementation. The chess piece motion on the catalogue is a visual animation, not a playable chess engine.
 
 Guest mode uses permissive anon RLS policies in the supplied SQL. This is suitable only for a prototype. Before public launch, add server-side room capacity enforcement, host authorization, rate limits, room expiry/cleanup, and stricter RLS or Edge Functions. The frontend checks room capacity, but simultaneous joins can still race without server-side enforcement.
+
+
+## Wajib setelah update join system
+
+1. Buka Supabase Dashboard → SQL Editor.
+2. Jalankan seluruh isi `supabase-schema.sql` versi ZIP ini.
+3. Pastikan Project URL dan anon/publishable key tersedia di Vercel Environment Variables:
+   - `VITE_SUPABASE_URL`
+   - `VITE_SUPABASE_ANON_KEY`
+4. Deploy ulang Vercel (Redeploy dengan cache build dibersihkan bila perlu).
+5. Tes dengan membuat room BARU. Link room lama yang dibuat sebelum update mungkin tidak berlaku.
+
+Pembuatan room dan join sekarang memakai fungsi SQL `create_room` dan `join_room`
+agar penyimpanan host + room atomik dan pengecekan kapasitas berjalan di database.
+Jika SQL baru belum dijalankan, RPC akan gagal dan room tidak dapat dibuat/diikuti.
+
+Catatan: ini masih prototipe guest tanpa autentikasi. Sebelum dipublikasikan luas,
+tambahkan validasi identitas/otorisasi server-side, pembatasan spam, dan pembersihan room.

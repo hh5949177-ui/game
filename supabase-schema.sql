@@ -1,9 +1,10 @@
--- Jalankan di Supabase SQL Editor.
+-- WHYA PLAY: schema + atomic room creation/join.
+-- Paste the WHOLE script into Supabase SQL Editor and run it once.
 create table if not exists public.rooms (
   code text primary key,
   game text not null,
   host_name text not null,
-  max_players int not null default 4 check (max_players between 2 and 4),
+  max_players int not null default 2 check (max_players between 2 and 4),
   status text not null default 'waiting' check (status in ('waiting','playing','finished')),
   state jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now()
@@ -23,20 +24,104 @@ create table if not exists public.room_messages (
   body text not null check (char_length(body) between 1 and 500),
   created_at timestamptz not null default now()
 );
+
 alter table public.rooms enable row level security;
 alter table public.room_players enable row level security;
 alter table public.room_messages enable row level security;
--- Guest access: intentionally permissive for this prototype. Add server-side validation,
--- rate limits, room expiry and stricter policies before a public production launch.
+
+drop policy if exists "rooms read" on public.rooms;
+drop policy if exists "rooms create" on public.rooms;
+drop policy if exists "rooms update" on public.rooms;
+drop policy if exists "players read" on public.room_players;
+drop policy if exists "players join" on public.room_players;
+drop policy if exists "players update" on public.room_players;
+drop policy if exists "players leave" on public.room_players;
+drop policy if exists "messages read" on public.room_messages;
+drop policy if exists "messages send" on public.room_messages;
+
 create policy "rooms read" on public.rooms for select to anon, authenticated using (true);
-create policy "rooms create" on public.rooms for insert to anon, authenticated with check (true);
 create policy "rooms update" on public.rooms for update to anon, authenticated using (true) with check (true);
 create policy "players read" on public.room_players for select to anon, authenticated using (true);
-create policy "players join" on public.room_players for insert to anon, authenticated with check (true);
-create policy "players update" on public.room_players for update to anon, authenticated using (true) with check (true);
 create policy "players leave" on public.room_players for delete to anon, authenticated using (true);
 create policy "messages read" on public.room_messages for select to anon, authenticated using (true);
 create policy "messages send" on public.room_messages for insert to anon, authenticated with check (true);
-alter publication supabase_realtime add table public.rooms;
-alter publication supabase_realtime add table public.room_players;
-alter publication supabase_realtime add table public.room_messages;
+
+-- Room creation and joining are performed in SQL transactions to avoid
+-- half-created rooms and over-capacity races between simultaneous guests.
+create or replace function public.create_room(p_game text, p_host text, p_max_players integer default 2)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_code text;
+begin
+  if coalesce(trim(p_game),'') = '' or coalesce(trim(p_host),'') = '' then
+    raise exception 'Nama game dan host wajib diisi';
+  end if;
+  if p_max_players < 2 or p_max_players > 4 then
+    raise exception 'Jumlah pemain harus 2 sampai 4';
+  end if;
+  loop
+    v_code := upper(substr(md5(random()::text || clock_timestamp()::text),1,6));
+    exit when not exists(select 1 from public.rooms where code=v_code);
+  end loop;
+  insert into public.rooms(code,game,host_name,max_players,status,state)
+  values(v_code,trim(p_game),trim(p_host),p_max_players,'waiting','{}'::jsonb);
+  insert into public.room_players(room_code,name,is_host)
+  values(v_code,trim(p_host),true);
+  return jsonb_build_object('code',v_code);
+end;
+$$;
+
+create or replace function public.join_room(p_code text, p_name text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_room public.rooms%rowtype;
+  v_count integer;
+begin
+  if coalesce(trim(p_code),'') = '' or coalesce(trim(p_name),'') = '' then
+    raise exception 'Kode room dan nama pemain wajib diisi';
+  end if;
+  select * into v_room from public.rooms where code=upper(trim(p_code)) for update;
+  if not found then raise exception 'ROOM_NOT_FOUND'; end if;
+  if v_room.status <> 'waiting' and v_room.host_name <> trim(p_name) then
+    raise exception 'Permainan sudah dimulai; room tidak menerima pemain baru';
+  end if;
+  if exists(select 1 from public.room_players where room_code=v_room.code and name=trim(p_name)) then
+    return jsonb_build_object('ok',true,'already_joined',true);
+  end if;
+  select count(*) into v_count from public.room_players where room_code=v_room.code;
+  if v_count >= v_room.max_players then raise exception 'LOBBY_FULL'; end if;
+  insert into public.room_players(room_code,name,is_host)
+  values(v_room.code,trim(p_name),v_room.host_name=trim(p_name))
+  on conflict(room_code,name) do nothing;
+  return jsonb_build_object('ok',true,'already_joined',false);
+end;
+$$;
+
+revoke all on function public.create_room(text,text,integer) from public;
+revoke all on function public.join_room(text,text) from public;
+grant execute on function public.create_room(text,text,integer) to anon, authenticated;
+grant execute on function public.join_room(text,text) to anon, authenticated;
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname='supabase_realtime' and schemaname='public' and tablename='rooms'
+  ) then alter publication supabase_realtime add table public.rooms; end if;
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname='supabase_realtime' and schemaname='public' and tablename='room_players'
+  ) then alter publication supabase_realtime add table public.room_players; end if;
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname='supabase_realtime' and schemaname='public' and tablename='room_messages'
+  ) then alter publication supabase_realtime add table public.room_messages; end if;
+end $$;
