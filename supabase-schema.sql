@@ -90,11 +90,12 @@ begin
   end if;
   select * into v_room from public.rooms where code=upper(trim(p_code)) for update;
   if not found then raise exception 'ROOM_NOT_FOUND'; end if;
-  if v_room.status <> 'waiting' and v_room.host_name <> trim(p_name) then
-    raise exception 'Permainan sudah dimulai; room tidak menerima pemain baru';
-  end if;
+  -- Existing members may reopen the stable invite URL after the game starts.
   if exists(select 1 from public.room_players where room_code=v_room.code and name=trim(p_name)) then
     return jsonb_build_object('ok',true,'already_joined',true);
+  end if;
+  if v_room.status <> 'waiting' then
+    raise exception 'Permainan sudah dimulai; room tidak menerima pemain baru';
   end if;
   select count(*) into v_count from public.room_players where room_code=v_room.code;
   if v_count >= v_room.max_players then raise exception 'LOBBY_FULL'; end if;

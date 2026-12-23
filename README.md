@@ -1,48 +1,35 @@
-# WHYA PLAY
+# WHYA PLAY — Stable Room Links
 
-## Fitur yang tersedia pada versi ini
-- Dark iOS-inspired interface and responsive layout.
-- 28 game catalogue cards.
-- Tapping a game opens a room setup dialog (2/3/4 players where supported).
-- Creates a Supabase room, then shows a share-link dialog with Copy and Enter Lobby actions.
-- Guest join through `/room/CODE`; host waits in lobby and can start only after at least one other player joins.
-- Supabase Realtime refreshes player list, room state and chat.
-- Tic Tac Toe has alternating X/O turns for two guests.
-- Chess-themed animated knight on the Catur catalogue card and subtle floating knight brand artwork.
+## Perubahan utama
+- Routing diperbaiki memakai React Router `useLocation`, jadi perpindahan halaman tidak lagi bergantung pada `window.location` yang tidak reaktif.
+- Link undangan tetap stabil di `/room/KODE` selama pemain berada di lobby.
+- Saat host menekan START GAME, semua pemain berpindah ke `/game/KODE` melalui update realtime.
+- Halaman utama sekarang memiliki kolom untuk memasukkan kode room secara langsung.
+- Pemain yang sudah bergabung tetap dapat membuka ulang link room setelah permainan dimulai; pemain baru tetap ditolak setelah game dimulai.
+- Popup pemain menampilkan slot diri sendiri dan slot pemain lain berdasarkan data Supabase.
 
-## Setup
-1. Run `supabase-schema.sql` in the Supabase SQL Editor.
-2. `.env` is configured for the Supabase project provided in the chat. Keep the anon key in frontend environment only; never add a service-role key.
-3. `npm install`
-4. `npm run dev`
-
-## Deploy to Vercel
-- Import the repository into Vercel.
-- Framework preset: Vite.
-- Build command: `npm run build`.
-- Output directory: `dist`.
-- The project includes `vercel.json` for SPA route rewrites.
-- If deploying via GitHub, add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in Vercel Environment Variables (values are in the local `.env` file).
-
-## Important implementation status
-The catalogue contains 28 games, but only Tic Tac Toe currently has a playable game module. The other 27 entries can create and join rooms and use chat/lobby, but their game rules and synchronized gameplay still need implementation. The chess piece motion on the catalogue is a visual animation, not a playable chess engine.
-
-Guest mode uses permissive anon RLS policies in the supplied SQL. This is suitable only for a prototype. Before public launch, add server-side room capacity enforcement, host authorization, rate limits, room expiry/cleanup, and stricter RLS or Edge Functions. The frontend checks room capacity, but simultaneous joins can still race without server-side enforcement.
-
-
-## Wajib setelah update join system
-
+## Setup Supabase — wajib
 1. Buka Supabase Dashboard → SQL Editor.
-2. Jalankan seluruh isi `supabase-schema.sql` versi ZIP ini.
-3. Pastikan Project URL dan anon/publishable key tersedia di Vercel Environment Variables:
-   - `VITE_SUPABASE_URL`
-   - `VITE_SUPABASE_ANON_KEY`
-4. Deploy ulang Vercel (Redeploy dengan cache build dibersihkan bila perlu).
-5. Tes dengan membuat room BARU. Link room lama yang dibuat sebelum update mungkin tidak berlaku.
+2. Jalankan seluruh isi `supabase-schema.sql` dari ZIP ini. Script menggunakan `CREATE OR REPLACE FUNCTION` untuk memperbarui fungsi join yang mengizinkan anggota lama membuka ulang room.
+3. Pastikan tabel `rooms`, `room_players`, `room_messages` dan publikasi Realtime dibuat tanpa error.
 
-Pembuatan room dan join sekarang memakai fungsi SQL `create_room` dan `join_room`
-agar penyimpanan host + room atomik dan pengecekan kapasitas berjalan di database.
-Jika SQL baru belum dijalankan, RPC akan gagal dan room tidak dapat dibuat/diikuti.
+## Environment Variables Vercel
+Tambahkan di Project → Settings → Environment Variables:
+- `VITE_SUPABASE_URL` = Project URL Supabase
+- `VITE_SUPABASE_ANON_KEY` = anon/publishable key Supabase
 
-Catatan: ini masih prototipe guest tanpa autentikasi. Sebelum dipublikasikan luas,
-tambahkan validasi identitas/otorisasi server-side, pembatasan spam, dan pembersihan room.
+Jangan gunakan `service_role` key di browser.
+
+## Deploy
+- Framework: Vite
+- Build command: `npm run build`
+- Output directory: `dist`
+- Setelah mengganti file di GitHub, lakukan redeploy di Vercel.
+
+## Tes
+1. Buka halaman utama. Isi kode room untuk bergabung, atau pilih game untuk membuat room.
+2. Salin undangan `/room/KODE` dan buka di browser/perangkat lain.
+3. Pastikan kedua nama tampil di popup dan daftar pemain lobby.
+4. Host menekan START GAME. URL berpindah menjadi `/game/KODE` pada semua pemain.
+
+Catatan: game Tic Tac Toe memiliki gameplay dasar. Katalog lainnya masih berupa lobby/chat, belum semua memiliki mesin permainan. Ini prototipe guest-mode; sebelum penggunaan publik, perlu autentikasi/otorisasi server-side, anti-spam, dan pembersihan room lama.
